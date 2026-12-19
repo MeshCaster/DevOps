@@ -95,7 +95,36 @@ http {
     log_format main '$remote_addr - $remote_user [$time_local] "$request" '
                     '$status $body_bytes_sent "$http_referer" '
                     '"$http_user_agent" "$http_x_forwarded_for"';
-    access_log /var/log/nginx/access.log main;
+
+    # Some links carry a one-time credential in the URL: BeautyBook's owner and specialist invites
+    # (/invite/<token>, /specialist-invite/<token> on the salon console; /invites/<token>,
+    # /specialist-invites/<token> on the API, which the app calls) and password resets
+    # (/reset-password?email=…&token=…). Logged as-is, anyone who can read access.log can accept an
+    # invite or reset a password. These maps cut the token (and the reset's email) out of the request
+    # line and out of the Referer, which carries the full URL of the page a browser was on when it
+    # fetched that page's CSS, scripts and images. Everything else is logged exactly as `main` does.
+    # Defined here rather than in conf.d/ because the access_log below must see the format first.
+    map $request $request_redacted {
+        "~*^(?<rq_m>\S+) /(?<rq_p>invite|specialist-invite|invites|specialist-invites)/[^/?\s]+(?<rq_s>/[^?\s]*)?(?:\?\S*)?(?<rq_v> \S+)$"
+            "$rq_m /$rq_p/[redacted]$rq_s$rq_v";
+        "~*^(?<rq_m>\S+) /reset-password(?:[/?]\S*)?(?<rq_v> \S+)$"
+            "$rq_m /reset-password?[redacted]$rq_v";
+        default $request;
+    }
+
+    map $http_referer $referer_redacted {
+        "~*^(?<rf_o>https?://[^/]+)/(?<rf_p>invite|specialist-invite|invites|specialist-invites)/"
+            "$rf_o/$rf_p/[redacted]";
+        "~*^(?<rf_o>https?://[^/]+)/reset-password"
+            "$rf_o/reset-password?[redacted]";
+        ""      "-";            # as `main` logs a missing Referer
+        default $http_referer;
+    }
+
+    log_format redacted '$remote_addr - $remote_user [$time_local] "$request_redacted" '
+                        '$status $body_bytes_sent "$referer_redacted" '
+                        '"$http_user_agent" "$http_x_forwarded_for"';
+    access_log /var/log/nginx/access.log redacted;
 
     sendfile on;
     tcp_nopush on;
