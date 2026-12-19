@@ -47,6 +47,10 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: meshcaster-rabbitmq
+    # Pinned: RabbitMQ keeps its data per node name (rabbit@<hostname>). Without this every
+    # recreate got a random hostname and started an empty broker, losing users and queues
+    # (it happened on 19 Dec 2026). This is the hostname the broker was first created with.
+    hostname: f8c4b056087e
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-rabbit}
