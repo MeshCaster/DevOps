@@ -248,5 +248,6 @@ jobs:
               fi
             fi
 
-            # Cleanup old images
-            docker image prune -f
+            # Cleanup old images. Docker allows one prune at a time, so parallel deploys to this host
+            # can collide here. The container is already up by now: warn, don't fail the deploy.
+            docker image prune -f || echo "::warning::Image cleanup skipped; the deploy itself succeeded"
